@@ -25,6 +25,7 @@ typedef struct {
   NSWindow *window;
   NSView   *view;
   NSColor  *color;
+  CGFloat   duration_scale;
   BOOL      state;
   NSPoint   previous_position;
   NSSize    previous_geometry;
@@ -48,7 +49,10 @@ static void lolipop_crush (NSPoint current_position, NSSize current_geometry,
   CGFloat dy = current_position.y - lolipop.previous_position.y;
 
   CGFloat distance = hypot (dx, dy);
-  CGFloat duration = 0.6 * tanh (distance / 400);
+  CGFloat duration = 0.6 * lolipop.duration_scale * tanh (distance / 400);
+
+  if (duration <= 0)
+    return;
 
   NSScreen *screen = view.window.screen ?: [NSScreen mainScreen];
   int       frames = ceil (duration * screen.maximumFramesPerSecond);
@@ -197,8 +201,11 @@ static emacs_value lolipop_lick (emacs_env *env, ptrdiff_t nargs,
   double red   = env->extract_float (env, args[5]);
   double green = env->extract_float (env, args[6]);
   double blue  = env->extract_float (env, args[7]);
+  double alpha = env->extract_float (env, args[8]);
+  double duration_scale = env->extract_float (env, args[9]);
 
-  lolipop.color = [NSColor colorWithRed:red green:green blue:blue alpha:1];
+  lolipop.color = [NSColor colorWithRed:red green:green blue:blue alpha:alpha];
+  lolipop.duration_scale = (CGFloat) duration_scale;
 
   dispatch_async (dispatch_get_main_queue (), ^{
     lolipop_chew ((CGFloat) x, (CGFloat) y, (CGFloat) width, (CGFloat) height,
@@ -212,19 +219,20 @@ int emacs_module_init (struct emacs_runtime *runtime) {
   emacs_env *env = runtime->get_environment (runtime);
 
   emacs_value function = env->make_function (
-      env, 8, 8, lolipop_lick,
+      env, 10, 10, lolipop_lick,
       R"(Render the cursor animation on a separate window layer.
 
 RENDER controls whether the cursor animation is rendered.  X and Y
 specify the cursor position in pixels.  WIDTH and HEIGHT specify the
-cursor size.  RED, GREEN and BLUE specify the cursor color channels.
+cursor size.  RED, GREEN, BLUE and ALPHA specify the cursor color.
+DURATION-SCALE controls how long the trail remains visible.
 
 The animation is rendered on a dedicated layer attached to current
 frame and does not participate in Emacs redisplay.
 
 If RENDER is nil, only internal cursor state is updated.
 
-(fn RENDER X Y WIDTH HEIGHT RED GREEN BLUE))",
+(fn RENDER X Y WIDTH HEIGHT RED GREEN BLUE ALPHA DURATION-SCALE))",
       NULL);
   emacs_value symbol = env->intern (env, "lolipop-lick");
   emacs_value args[] = {symbol, function};

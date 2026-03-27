@@ -2,23 +2,47 @@
 
 ;; Copyright (C) 2025, 2026 Jing Huang <rne.kou@icloud.com>
 
+(defgroup lolipop nil
+  "Cursor animation rendered on a separate window layer."
+  :group 'editing)
+
 (defvar lolipop--timer nil
   "Throttle timer used to rate-limit cursor animations.
 
 This timer is canceled and rescheduled on each command in order to block
 animation updates and reduce flickering.")
 
-(defvar lolipop-filter-modes nil
+(defcustom lolipop-opacity 1.0
+  "Opacity of the cursor animation trail.
+
+This value is passed to the native rendering layer and must be between
+0.0 and 1.0, where 0.0 is fully transparent and 1.0 is fully opaque."
+  :type 'float
+  :group 'lolipop)
+
+(defcustom lolipop-duration-scale 1.0
+  "Scale factor applied to the cursor trail duration.
+
+Smaller values make the trail disappear faster.  Larger values keep the
+trail on screen longer."
+  :type 'float
+  :group 'lolipop)
+
+(defcustom lolipop-filter-modes nil
   "List of modes for which cursor animations are suppressed.
 
 If the current major mode or any enabled minor mode is a member of this
-list, cursor animations will not be rendered.")
+list, cursor animations will not be rendered."
+  :type '(repeat symbol)
+  :group 'lolipop)
 
-(defvar lolipop-filter-commands nil
+(defcustom lolipop-filter-commands nil
   "List of commands for which cursor animations are suppressed.
 
 If `this-command' is a member of this list, cursor animations will not
-be rendered.  See also `post-command-hook'.")
+be rendered.  See also `post-command-hook'."
+  :type '(repeat symbol)
+  :group 'lolipop)
 
 (defun lolipop-savor ()
   "Determine whether and when to update the cursor animation.
@@ -70,7 +94,10 @@ If nil, only the internal cursor state is updated."
               (glyph (and point
                           (font-info (font-at point))))
               (short (and glyph
-                          (< (aref glyph 3) (aref cursor 4)))))
+                          (< (aref glyph 3) (aref cursor 4))))
+               (color (append (color-name-to-rgb
+                               (frame-parameter nil 'cursor-color))
+                              (list (max 0.0 (min 1.0 lolipop-opacity))))))
          (apply #'lolipop-lick
                 render
                 (+ (aref cursor 1) (nth 0 edges))
@@ -79,7 +106,8 @@ If nil, only the internal cursor state is updated."
                    (- (window-header-line-height)))
                 (aref cursor 3)
                 (if short (aref glyph 3) (aref cursor 4))
-                (color-name-to-rgb (frame-parameter nil 'cursor-color))))))))
+                (append color
+                        (list (max 0.0 lolipop-duration-scale)))))))))
 
 ;;;###autoload
 (define-minor-mode lolipop-mode
